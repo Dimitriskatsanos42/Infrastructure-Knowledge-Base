@@ -1,58 +1,61 @@
-# 7. Τι κάνουμε backup (επίπεδα και workloads)
+# 7. Τι προστατεύουμε με backup (επίπεδα και workloads)
 
-### 7.1 Επίπεδα προστασίας
+> **Σύνοψη:** Δεν αρκεί να αντιγράφουμε «τα αρχεία». Για πλήρη προστασία πρέπει να καλύπτονται όλα τα επίπεδα, από τα έγγραφα έως τις ρυθμίσεις υποδομής και τα δεδομένα SaaS.
 
-| Επίπεδο | Περιεχόμενο | Πότε |
-|---|---|---|
-| **Αρχεία/φάκελοι** | Έγγραφα, home directories, shares | File servers, laptops |
-| **Εικόνα συστήματος (image)** | Όλο το volume/δίσκο με OS, εφαρμογές, ρυθμίσεις | Bare-metal restore |
-| **Εικονική μηχανή (VM)** | Όλα τα αρχεία VM (VMDK/VHDX) και config | VMware, Hyper-V, Proxmox |
+---
+
+## 7.1 Επίπεδα προστασίας
+
+| Επίπεδο | Περιεχόμενο | Πότε χρησιμοποιείται |
+| --- | --- | --- |
+| **Αρχεία / φάκελοι** | Έγγραφα, home directories, shares | File servers, laptops |
+| **Εικόνα συστήματος (image)** | Όλο το volume / δίσκος με OS, εφαρμογές, ρυθμίσεις | Bare-metal restore |
+| **Εικονική μηχανή (VM)** | Όλα τα αρχεία της VM (VMDK / VHDX) και το config | VMware, Hyper-V, Proxmox |
 | **Εφαρμογή / βάση δεδομένων** | SQL, Exchange, Oracle με application-aware τρόπο | Κρίσιμες υπηρεσίες |
 | **Ρυθμίσεις (configs)** | Router, switch, firewall, αρχεία `/etc` | Ταχεία ανάκτηση υποδομής |
 | **SaaS δεδομένα** | Microsoft 365, Google Workspace | **Ο πάροχος δεν εγγυάται πλήρες backup** (shared responsibility) |
 
-### 7.2 Λίστα «τι δεν πρέπει να ξεχάσεις»
+## 7.2 Λίστα ελέγχου: τι δεν πρέπει να ξεχαστεί
 
-- Active Directory (**System State**)
-- DNS, DHCP (ρυθμίσεις, εξαγωγή scopes)
-- Group Policy Objects (GPO)
-- Πιστοποιητικά / CA (Certification Authority) και ιδιωτικά κλειδιά
-- Βάσεις δεδομένων και transaction logs
-- Εγκατεστημένα configs (π.χ. nginx, apache, fstab, crontab)
-- Κλειδιά κρυπτογράφησης (BitLocker recovery keys, restic password!)
-- Δικτυακός εξοπλισμός (running-config)
-- Τεκμηρίωση (το ίδιο το DR plan, σε εκτυπωμένη μορφή εκτός συστήματος)
-- Κωδικοί/μυστικά (σε password manager με offline copy)
+| Κατηγορία | Στοιχεία |
+| --- | --- |
+| **Υπηρεσίες καταλόγου και δικτύου** | Active Directory (**System State**), DNS, DHCP (ρυθμίσεις, εξαγωγή scopes), Group Policy Objects (GPO) |
+| **Ασφάλεια** | Πιστοποιητικά / CA (Certification Authority) και ιδιωτικά κλειδιά, κλειδιά κρυπτογράφησης (BitLocker recovery keys, κωδικός restic), κωδικοί και μυστικά (σε password manager με offline copy) |
+| **Εφαρμογές και δεδομένα** | Βάσεις δεδομένων και transaction logs, ρυθμίσεις εφαρμογών (nginx, apache, `fstab`, `crontab`) |
+| **Υποδομή** | Δικτυακός εξοπλισμός (running-config) |
+| **Τεκμηρίωση** | Το ίδιο το DR plan, σε εκτυπωμένη μορφή εκτός συστήματος |
 
-### 7.3 Το Shared Responsibility Model για cloud / SaaS
+## 7.3 Shared Responsibility Model για cloud και SaaS
 
-Ο πάροχος (Microsoft, AWS, Google) εγγυάται τη **διαθεσιμότητα της υποδομής**, **όχι** την προστασία των **δικών σου δεδομένων** από διαγραφή, ransomware ή λάθος. Γι' αυτό χρειάζεσαι backup του Microsoft 365 (Exchange Online, SharePoint, OneDrive, Teams) με εργαλεία όπως Veeam Backup for Microsoft 365.
+Ο πάροχος (Microsoft, AWS, Google) εγγυάται τη **διαθεσιμότητα της υποδομής**. **Δεν** εγγυάται την προστασία των **δικών σας δεδομένων** από διαγραφή, ransomware ή ανθρώπινο λάθος. Γι' αυτό απαιτείται backup του Microsoft 365 (Exchange Online, SharePoint, OneDrive, Teams) με εργαλεία όπως το Veeam Backup for Microsoft 365.
 
 ---
 
 # 8. Μέσα αποθήκευσης και τοποθεσίες
 
-| Μέσο | Πλεονεκτήματα | Μειονεκτήματα | Χρήση |
-|---|---|---|---|
+## 8.1 Μέσα αποθήκευσης
+
+| Μέσο | Πλεονεκτήματα | Μειονεκτήματα | Τυπική χρήση |
+| --- | --- | --- | --- |
 | **Εξωτερικός δίσκος USB** | Φθηνό, φορητό, εύκολο | Μικρή αξιοπιστία, ανθρώπινος παράγοντας | Μικρά γραφεία, offline αντίγραφο |
-| **NAS** | Κεντρικό, RAID, δικτυακά shares | Στο ίδιο δίκτυο = ευάλωτο σε ransomware | Τοπικό backup |
+| **NAS** | Κεντρικό, RAID, δικτυακά shares | Στο ίδιο δίκτυο, άρα ευάλωτο σε ransomware | Τοπικό backup |
 | **SAN / Disk array** | Υψηλή απόδοση | Κόστος, πολυπλοκότητα | Enterprise |
-| **Ταινίες (LTO)** | Φθηνό ανά TB, offline, μακρά διάρκεια ζωής, ανθεκτικό σε ransomware | Αργό restore, εξοπλισμός | Archive, air-gap |
-| **Cloud object storage (S3, Azure Blob, B2)** | Off-site, scalable, immutability | Κόστος εξόδου, εύρος ζώνης | Off-site αντίγραφο |
-| **Cloud backup services** | Διαχειριζόμενο | Εξάρτηση από πάροχο | SMB |
-| **Optical (BD-R/M-Disc)** | Μακρά ζωή | Μικρή χωρητικότητα | Ειδικές περιπτώσεις |
+| **Ταινίες (LTO)** | Φθηνό ανά TB, offline, μεγάλη διάρκεια ζωής, ανθεκτικό σε ransomware | Αργό restore, απαιτεί εξοπλισμό | Archive, air-gap |
+| **Cloud object storage** (S3, Azure Blob, B2) | Off-site, κλιμακούμενο, immutability | Κόστος εξόδου δεδομένων, εύρος ζώνης | Off-site αντίγραφο |
+| **Cloud backup services** | Διαχειριζόμενη υπηρεσία | Εξάρτηση από πάροχο | SMB |
+| **Οπτικά μέσα** (BD-R / M-Disc) | Μεγάλη διάρκεια ζωής | Μικρή χωρητικότητα | Ειδικές περιπτώσεις |
 
-### Τοποθεσίες
+## 8.2 Τοποθεσίες
 
-| Τοποθεσία | Εξηγεί |
-|---|---|
+| Τοποθεσία | Ρόλος |
+| --- | --- |
 | **On-site** | Γρήγορο restore (τοπικά) |
 | **Off-site (άλλο κτίριο)** | Προστασία από τοπική καταστροφή |
 | **Cloud** | Γεωγραφικά ανεξάρτητη θέση |
 | **Offline / Air-gap** | Προστασία από ransomware |
 
-> **Κανόνας:** Ένα αντίγραφο πρέπει πάντα να είναι αρκετά μακριά ώστε να μην επηρεάζεται από το ίδιο συμβάν με την πηγή (πυρκαγιά, πλημμύρα, σεισμός).
+> **Κανόνας:** Ένα αντίγραφο πρέπει πάντα να βρίσκεται αρκετά μακριά, ώστε να μην επηρεάζεται από το ίδιο συμβάν με την πηγή (πυρκαγιά, πλημμύρα, σεισμός).
 
 ---
 
-[⬅️ Προηγούμενο](05-Retention-GFS.md) | [📚 Περιεχόμενα](README.md) | [Επόμενο ➡️](07-Asfaleia-Ransomware.md)
+[⬅️ Προηγούμενο](./05-Retention-GFS.md) | [📚 Περιεχόμενα](./README.md) | [Επόμενο ➡️](./07-Asfaleia-Ransomware.md)
