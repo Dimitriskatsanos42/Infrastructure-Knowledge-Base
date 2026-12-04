@@ -1,156 +1,193 @@
 # 13. Veeam Backup & Replication
 
-### 13.1 Τι είναι
-Το **Veeam Backup & Replication (VBR)** είναι από τα πιο διαδεδομένα enterprise εργαλεία backup για **VMware vSphere, Microsoft Hyper-V, Nutanix AHV, Proxmox** (ανάλογα έκδοση), φυσικούς servers (Veeam Agent για Windows/Linux), file shares, και cloud workloads.
+> **Σύνοψη:** Το Veeam Backup & Replication (VBR) είναι από τα πιο διαδεδομένα enterprise εργαλεία backup. Η ενότητα καλύπτει αρχιτεκτονική, εγκατάσταση, jobs, restore, επαλήθευση, replication, immutability, καλές πρακτικές και συνήθη προβλήματα.
 
-> Η έκδοση και οι ακριβείς δυνατότητες εξαρτώνται από την άδεια (Community / Foundation / Advanced / Universal). Υπάρχει **Community Edition** για περιορισμένο αριθμό workloads, ιδανική για εκμάθηση και lab. Έλεγξε πάντα την τρέχουσα τεκμηρίωση και όρους στο [veeam.com](https://www.veeam.com).
+---
 
-### 13.2 Αρχιτεκτονική – οι βασικές συνιστώσες
+## 13.1 Τι είναι
+
+Το **Veeam Backup & Replication (VBR)** υποστηρίζει **VMware vSphere, Microsoft Hyper-V, Nutanix AHV, Proxmox** (ανάλογα με την έκδοση), φυσικούς servers (Veeam Agent για Windows/Linux), file shares και cloud workloads.
+
+> **Σημείωση:** Οι ακριβείς δυνατότητες εξαρτώνται από την έκδοση και την άδεια (Community / Foundation / Advanced / Universal). Υπάρχει **Community Edition** για περιορισμένο αριθμό workloads, κατάλληλη για εκμάθηση και lab. Ελέγχετε πάντα την τρέχουσα τεκμηρίωση και τους όρους στο [veeam.com](https://www.veeam.com).
+
+---
+
+## 13.2 Αρχιτεκτονική και βασικές συνιστώσες
 
 ```mermaid
 flowchart LR
     subgraph Production
-        H[Hypervisor / vCenter / Hyper-V]
-        VMs[(VMs)]
+        H["Hypervisor / vCenter / Hyper-V"]
+        VMs[("VMs")]
     end
-    BS[Backup Server - VBR Console + SQL DB]
-    PX[Backup Proxy]
-    RP[(Backup Repository)]
-    CP[(Copy Repository / Cloud / Tape)]
+    BS["Backup Server<br/>VBR Console + Database"]
+    PX["Backup Proxy"]
+    RP[("Backup Repository")]
+    CP[("Copy Repository / Cloud / Tape")]
     H --- VMs
     BS --> PX
-    PX -->|Διαβάζει δεδομένα VM| H
-    PX -->|Γράφει| RP
-    RP -->|Backup Copy| CP
+    PX -->|"Διαβάζει δεδομένα VM"| H
+    PX -->|"Γράφει"| RP
+    RP -->|"Backup Copy"| CP
 ```
 
 | Συνιστώσα | Ρόλος |
-|---|---|
-| **Backup Server** | Ο «εγκέφαλος»: διαχείριση jobs, schedules, configuration, βάση δεδομένων (PostgreSQL ή SQL Server ανάλογα έκδοση) |
+| --- | --- |
+| **Backup Server** | Ο «εγκέφαλος»: διαχείριση jobs, schedules, configuration και βάσης δεδομένων (PostgreSQL ή SQL Server, ανάλογα με την έκδοση) |
 | **Veeam Console** | Γραφική διεπαφή διαχείρισης (και Web UI σε νεότερες εκδόσεις) |
 | **Backup Proxy** | Μετακινεί δεδομένα από την πηγή στο repository (επεξεργασία, συμπίεση, dedup, κρυπτογράφηση) |
 | **Backup Repository** | Ο χώρος αποθήκευσης των backups (Windows/Linux server, NAS, SMB share, dedup appliance, object storage) |
 | **Scale-Out Backup Repository (SOBR)** | Ομαδοποίηση repositories σε tiers: Performance → Capacity → Archive |
 | **Mount Server** | Χρησιμοποιείται για file-level και application-item restore |
 | **Guest Interaction Proxy / Gateway Server** | Ειδικοί ρόλοι για guest OS και cloud/NAS |
-| **Hardened Repository** | Linux repository με **immutability** (δεν διαγράφεται από hackers ή διαχειριστές) |
+| **Hardened Repository** | Linux repository με **immutability** (δεν διαγράφεται από επιτιθέμενους ή διαχειριστές) |
 
-### 13.3 Προαπαιτούμενα και σχεδιασμός εγκατάστασης
+---
 
-- **Backup Server:** Windows Server (σύμφωνα με system requirements της έκδοσης), CPU/RAM ανάλογα με τα jobs (π.χ. 4 vCPU / 8–16 GB RAM για lab).
-- **Βάση δεδομένων:** Η έκδοση συνοδεύεται από ενσωματωμένη βάση (PostgreSQL σε v12+ για νέες εγκαταστάσεις). Για μεγάλα περιβάλλοντα εξωτερικός SQL/PostgreSQL.
-- **Repository:** Ξεχωριστός δίσκος/volume (τοπικά, NAS, Linux Hardened). Προτείνεται **ReFS** (Windows) ή **XFS** με reflink (Linux) για **fast clone** (ταχύτερα synthetic fulls, εξοικονόμηση χώρου).
-- **Δίκτυο:** Αρκετό εύρος ζώνης· ιδανικά ξεχωριστό VLAN για backup.
-- **Λογαριασμοί:** Ξεχωριστοί service accounts με ελάχιστα δικαιώματα.
-- **Ασφάλεια:** Ο backup server προτείνεται να είναι **εκτός παραγωγικού domain** ή σε ειδικό management domain, ενημερωμένος και με MFA.
+## 13.3 Προαπαιτούμενα και σχεδιασμός εγκατάστασης
 
-### 13.4 Εγκατάσταση (περίληψη βημάτων)
+| Τομέας | Απαίτηση / Σύσταση |
+| --- | --- |
+| **Backup Server** | Windows Server (σύμφωνα με τα system requirements της έκδοσης). CPU/RAM ανάλογα με τα jobs (π.χ. 4 vCPU / 8–16 GB RAM για lab). |
+| **Βάση δεδομένων** | Η έκδοση συνοδεύεται από ενσωματωμένη βάση (PostgreSQL σε v12+ για νέες εγκαταστάσεις). Για μεγάλα περιβάλλοντα, εξωτερικός SQL Server ή PostgreSQL. |
+| **Repository** | Ξεχωριστός δίσκος/volume (τοπικά, NAS, Linux Hardened). Προτείνεται **ReFS** (Windows) ή **XFS με reflink** (Linux) για **fast clone**: ταχύτερα synthetic fulls και εξοικονόμηση χώρου. |
+| **Δίκτυο** | Επαρκές εύρος ζώνης. Ιδανικά ξεχωριστό VLAN για το backup. |
+| **Λογαριασμοί** | Ξεχωριστοί service accounts με ελάχιστα δικαιώματα. |
+| **Ασφάλεια** | Ο backup server προτείνεται **εκτός παραγωγικού domain** ή σε ειδικό management domain, ενημερωμένος και με MFA. |
 
-1. Κατέβασμα ISO από το Veeam (απαιτείται δωρεάν λογαριασμός).
-2. Mount ISO στον Windows Server και εκτέλεση **Setup**.
-3. **Install Veeam Backup & Replication** → αποδοχή αδειών → επιλογή άδειας (`.lic`) ή Community.
+---
+
+## 13.4 Εγκατάσταση (περίληψη βημάτων)
+
+1. Λήψη του ISO από το Veeam (απαιτείται δωρεάν λογαριασμός).
+2. Mount του ISO στον Windows Server και εκτέλεση του **Setup**.
+3. **Install Veeam Backup & Replication**, αποδοχή όρων και επιλογή άδειας (`.lic`) ή Community.
 4. Επιλογή φακέλου εγκατάστασης και service account.
-5. Εγκατάσταση prerequisites και βάσης.
-6. Άνοιγμα **Veeam Backup & Replication Console**.
+5. Εγκατάσταση prerequisites και βάσης δεδομένων.
+6. Άνοιγμα της **Veeam Backup & Replication Console**.
 
-### 13.5 Αρχική ρύθμιση
+---
 
-1. **Προσθήκη διακομιστή πηγής:** *Backup Infrastructure → Managed Servers → Add Server* (vCenter, ESXi, Hyper-V host, Windows/Linux server).
-2. **Δημιουργία Repository:** *Backup Infrastructure → Backup Repositories → Add Repository* → Directly attached storage / Network attached storage / Object storage / Hardened Repository.
-3. **Προσθήκη Proxy** (προαιρετικό σε μικρά περιβάλλοντα· ο backup server λειτουργεί και ως proxy).
-4. **Διαπιστευτήρια:** *Credentials and Passwords* (αποθήκευση λογαριασμών για πρόσβαση σε VMs).
-5. **Ρύθμιση ειδοποιήσεων email:** *Main Menu → General Options → E-mail Settings*.
-6. **Ρύθμιση κρυπτογράφησης:** *Password Manager* για encryption keys (και backup του configuration!).
+## 13.5 Αρχική ρύθμιση
 
-### 13.6 Τύποι εργασιών (Jobs)
+| Βήμα | Ενέργεια | Πλοήγηση |
+| :---: | --- | --- |
+| 1 | **Προσθήκη διακομιστή πηγής** (vCenter, ESXi, Hyper-V host, Windows/Linux server) | *Backup Infrastructure → Managed Servers → Add Server* |
+| 2 | **Δημιουργία Repository** (Directly attached / Network attached / Object storage / Hardened Repository) | *Backup Infrastructure → Backup Repositories → Add Repository* |
+| 3 | **Προσθήκη Proxy** (προαιρετικό σε μικρά περιβάλλοντα, ο backup server λειτουργεί και ως proxy) | *Backup Infrastructure → Backup Proxies* |
+| 4 | **Διαπιστευτήρια** για πρόσβαση στις VMs | *Credentials and Passwords* |
+| 5 | **Ειδοποιήσεις email** | *Main Menu → General Options → E-mail Settings* |
+| 6 | **Κρυπτογράφηση**: διαχείριση κλειδιών και backup του configuration | *Password Manager* |
+
+---
+
+## 13.6 Τύποι εργασιών (Jobs)
 
 | Job | Σκοπός |
-|---|---|
-| **Backup Job (VM)** | Backup VMs (VMware, Hyper-V…) |
+| --- | --- |
+| **Backup Job (VM)** | Backup VMs (VMware, Hyper-V κ.ά.) |
 | **Agent Backup Job** | Backup φυσικών servers/workstations (Veeam Agent for Windows/Linux) |
 | **File Backup / NAS Backup** | Backup SMB/NFS shares και object storage |
-| **Backup Copy Job** | Αντιγραφή backups σε δεύτερο repository / cloud (το «2» και «1» του 3-2-1) |
-| **Replication Job** | Συγχρονισμός VM σε άλλο host/site (για γρήγορο failover) |
+| **Backup Copy Job** | Αντιγραφή backups σε δεύτερο repository / cloud (το «2» και το «1» του 3-2-1) |
+| **Replication Job** | Συγχρονισμός VM σε άλλο host/site, για γρήγορο failover |
 | **CDP (Continuous Data Protection)** | Συνεχής προστασία VMware VMs (RPO δευτερολέπτων) |
-| **SureBackup Job** | Αυτόματη δοκιμή restore σε isolated lab (virtual lab) |
+| **SureBackup Job** | Αυτόματη δοκιμή restore σε απομονωμένο lab (virtual lab) |
 | **Tape Job** | Backup σε ταινίες |
 | **Configuration Backup** | Backup της ίδιας της διαμόρφωσης του Veeam |
 
-### 13.7 Δημιουργία Backup Job (VM) – βήμα βήμα
+---
+
+## 13.7 Δημιουργία Backup Job (VM): βήμα βήμα
 
 1. *Home → Backup Job → Virtual Machine → VMware vSphere / Hyper-V*.
 2. **Name:** π.χ. `Prod-VMs-Daily`.
-3. **Virtual Machines:** επιλογή VMs, φακέλων ή tags (προτιμήστε **tags/folders** για αυτόματη ένταξη νέων VMs).
-4. **Storage:** επιλογή repository, **Retention policy** (π.χ. 14 restore points), **GFS retention** (weekly/monthly/yearly), κουμπί **Advanced**.
+3. **Virtual Machines:** επιλογή VMs, φακέλων ή tags. Προτιμώνται **tags/folders** για αυτόματη ένταξη νέων VMs.
+4. **Storage:** επιλογή repository, **Retention policy** (π.χ. 14 restore points), **GFS retention** (weekly/monthly/yearly) και κουμπί **Advanced**.
 5. **Advanced Settings:**
-   - *Backup mode:* Forward incremental (προτείνεται) / Reverse incremental
-   - *Active full / Synthetic full:* π.χ. weekly synthetic full
-   - *Compression & Deduplication:* Optimal / High
-   - *Encryption:* ✅ ενεργοποίηση με password
-   - *Maintenance:* Health check (αυτόματος έλεγχος ακεραιότητας), defragment/compact
+
+   | Ρύθμιση | Σύσταση |
+   | --- | --- |
+   | *Backup mode* | Forward incremental (προτείνεται) ή Reverse incremental |
+   | *Active full / Synthetic full* | π.χ. εβδομαδιαίο synthetic full |
+   | *Compression & Deduplication* | Optimal / High |
+   | *Encryption* | ✅ Ενεργοποίηση με password |
+   | *Maintenance* | Health check (αυτόματος έλεγχος ακεραιότητας), defragment/compact |
+
 6. **Guest Processing:**
    - ✅ **Application-aware processing** (VSS για SQL, Exchange, AD)
    - ✅ **Guest file system indexing** (για γρήγορη αναζήτηση αρχείων)
    - Διαπιστευτήρια guest
-   - Truncate logs (SQL/Exchange) αν επιθυμείτε
+   - Truncate logs (SQL/Exchange), αν απαιτείται
 7. **Schedule:** π.χ. καθημερινά στις 22:00, με retry σε αποτυχία.
-8. Finish → *Run the job when I click Finish* → έλεγχος **Success**.
+8. **Finish** → *Run the job when I click Finish* → έλεγχος ότι το αποτέλεσμα είναι **Success**.
 
-### 13.8 Τύποι επαναφοράς (Restore)
+---
 
-| Τύπος | Πότε | Περιγραφή |
-|---|---|---|
-| **Instant Recovery** | Πέφτει VM και χρειάζεται άμεση λειτουργία | Η VM **εκκινεί απευθείας από το backup** (σε δευτερόλεπτα/λεπτά)· μετά μεταφέρεται στην παραγωγή (*Storage vMotion* / *Quick Migration*) |
-| **Full VM Restore** | Ολική επαναφορά VM | Επαναφορά σε αρχική ή νέα θέση |
-| **Guest Files Restore** | Επαναφορά αρχείων | Αναζήτηση και επαναφορά αρχείου από VM χωρίς να επαναφέρεις όλη τη VM |
+## 13.8 Τύποι επαναφοράς (Restore)
+
+| Τύπος | Πότε χρησιμοποιείται | Περιγραφή |
+| --- | --- | --- |
+| **Instant Recovery** | Πέφτει VM και χρειάζεται άμεση λειτουργία | Η VM **εκκινεί απευθείας από το backup** (σε δευτερόλεπτα/λεπτά) και στη συνέχεια μεταφέρεται στην παραγωγή (*Storage vMotion* / *Quick Migration*) |
+| **Full VM Restore** | Ολική επαναφορά VM | Επαναφορά στην αρχική ή σε νέα θέση |
+| **Guest Files Restore** | Επαναφορά αρχείων | Αναζήτηση και επαναφορά αρχείου από VM χωρίς πλήρες restore της VM |
 | **Application Items Restore** | Επαναφορά items εφαρμογής | **Veeam Explorers**: Active Directory (αντικείμενα), Exchange (mailboxes/emails), SQL (βάσεις/πίνακες), SharePoint, Oracle, PostgreSQL |
 | **Disk Restore (VMDK/VHDX)** | Επαναφορά μεμονωμένου δίσκου | Δημιουργία δίσκου και attach |
 | **Restore to Azure/AWS** | Μετάβαση σε cloud | DR ή migration |
 | **Bare Metal Restore (Agent)** | Φυσικός server | Εκκίνηση από **Veeam Recovery Media (ISO/USB)** |
-| **Secure Restore** | Έλεγχος για malware | Σάρωση με antivirus **πριν** επαναφέρεις |
-| **Export Disks / Publish Disks** | Ανάκτηση δεδομένων χωρίς πλήρες restore | Προσάρτηση δίσκου από backup |
+| **Secure Restore** | Έλεγχος για malware | Σάρωση με antivirus **πριν** την επαναφορά |
+| **Export / Publish Disks** | Ανάκτηση δεδομένων χωρίς πλήρες restore | Προσάρτηση δίσκου από backup |
 
-**Παράδειγμα – επαναφορά διαγραμμένου αρχείου:**
-1. *Home → Backups → Disk → (το job) → Επιλογή VM → Restore guest files (Windows)*
-2. Επιλογή restore point (π.χ. χθες)
-3. Ανοίγει το **File Explorer** – πλοήγηση, δεξί κλικ → **Restore → Overwrite** ή **Copy to…**
+### Παράδειγμα: επαναφορά διαγραμμένου αρχείου
 
-### 13.9 SureBackup – Αυτόματη επαλήθευση
+1. *Home → Backups → Disk → (το job) →* επιλογή VM → **Restore guest files (Windows)**.
+2. Επιλογή restore point (π.χ. χθες).
+3. Ανοίγει το **File Explorer**. Πλοήγηση στο αρχείο, δεξί κλικ → **Restore → Overwrite** ή **Copy to…**.
 
-Το SureBackup ξεκινά VMs από backup σε **απομονωμένο virtual lab**, ελέγχει ότι:
-- Η VM εκκινεί (heartbeat)
-- Ανταποκρίνεται σε ping
-- Οι εφαρμογές/υπηρεσίες τρέχουν (scripts, port checks)
-- (προαιρετικά) **antivirus scan** και **YARA rules**
+---
 
-Αυτό υλοποιεί το «**0 errors**» του 3-2-1-1-0.
+## 13.9 SureBackup: αυτόματη επαλήθευση
 
-### 13.10 Replication και Failover
+Το SureBackup ξεκινά VMs από backup σε **απομονωμένο virtual lab** και ελέγχει:
+
+- ότι η VM εκκινεί (heartbeat),
+- ότι ανταποκρίνεται σε ping,
+- ότι οι εφαρμογές/υπηρεσίες τρέχουν (scripts, port checks),
+- προαιρετικά, **antivirus scan** και **YARA rules**.
+
+Υλοποιεί το «**0 errors**» της στρατηγικής 3-2-1-1-0.
+
+---
+
+## 13.10 Replication και Failover
 
 | Έννοια | Περιγραφή |
-|---|---|
+| --- | --- |
 | **Replica** | Αντίγραφο VM σε ετοιμότητα στο DR site |
-| **Failover** | Ενεργοποίηση replica (RTO λεπτά) |
+| **Failover** | Ενεργοποίηση της replica (RTO σε λεπτά) |
 | **Planned failover** | Προγραμματισμένη μετάβαση χωρίς απώλεια δεδομένων |
 | **Permanent failover** | Η replica γίνεται η νέα παραγωγή |
 | **Failback** | Επιστροφή στην αρχική VM |
 | **Failover Plan** | Προκαθορισμένη σειρά εκκίνησης πολλών VMs |
 
-### 13.11 Hardened Linux Repository (immutability) – έννοια
+---
+
+## 13.11 Hardened Linux Repository (immutability)
 
 - Linux server (π.χ. Ubuntu/RHEL) με **XFS** και immutable flag στα αρχεία backup.
-- Το Veeam γράφει μέσω **single-use credentials** (δεν αποθηκεύονται).
-- Ακόμα κι αν ο backup server παραβιαστεί, το αντίγραφο **δεν μπορεί να διαγραφεί** μέχρι να λήξει το immutability period (π.χ. 14 ημέρες).
-- Αποτελεί τον πιο διαδεδομένο τρόπο υλοποίησης του «**1 immutable**» αντιγράφου.
+- Το Veeam γράφει μέσω **single-use credentials**, που δεν αποθηκεύονται.
+- Ακόμα και αν ο backup server παραβιαστεί, το αντίγραφο **δεν μπορεί να διαγραφεί** μέχρι να λήξει η περίοδος immutability (π.χ. 14 ημέρες).
+- Είναι ο πιο διαδεδομένος τρόπος υλοποίησης του «**1 immutable**» αντιγράφου.
 
-### 13.12 Veeam Best Practices (σύνοψη)
+---
+
+## 13.12 Veeam Best Practices (σύνοψη)
 
 | Θέμα | Πρακτική |
-|---|---|
+| --- | --- |
 | **Στρατηγική** | 3-2-1-1-0 με Backup Copy Job σε immutable repository |
 | **Repository** | ReFS/XFS με fast clone, ξεχωριστό από τον backup server |
-| **Ασφάλεια server** | Εκτός domain ή management domain, MFA, patching, περιορισμένη πρόσβαση |
-| **Κρυπτογράφηση** | Ενεργή σε jobs και copy jobs· backup του encryption password |
+| **Ασφάλεια server** | Εκτός domain ή σε management domain, MFA, patching, περιορισμένη πρόσβαση |
+| **Κρυπτογράφηση** | Ενεργή σε jobs και copy jobs. Backup του encryption password |
 | **Configuration Backup** | Ενεργό και αποθηκευμένο **εκτός** του backup server |
 | **Application-aware** | Πάντα για DC, SQL, Exchange |
 | **Έλεγχοι** | Health check, SureBackup, μηνιαίο restore test |
@@ -158,19 +195,21 @@ flowchart LR
 | **Tags** | Χρήση tags για δυναμική ένταξη VMs σε jobs |
 | **Χώρος** | Alert όταν το repository ξεπεράσει το 80% |
 | **Ενημερώσεις** | Εφαρμογή cumulative patches/hotfixes |
-| **Εξαιρέσεις** | Εξαίρεση swap/pagefile, temp δίσκων όπου ταιριάζει |
-
-### 13.13 Συνήθη προβλήματα Veeam
-
-| Σύμπτωμα | Πιθανή αιτία | Λύση |
-|---|---|---|
-| *Failed to create snapshot* | VM snapshot αποτυχία, VMware Tools, αρχείο lock | Έλεγχος VMware Tools, διαγραφή παλιών snapshots, consolidation |
-| *VSS failed* / *Application-aware processing failed* | Σφάλμα VSS writers στο guest | `vssadmin list writers`, επανεκκίνηση υπηρεσιών VSS/SQL, έλεγχος χώρου |
-| *Cannot connect to guest* | Firewall, credentials | Άνοιγμα RPC/SMB, έλεγχος λογαριασμού |
-| *Repository out of space* | Retention/μέγεθος | Αύξηση χώρου, ρύθμιση retention, dedup |
-| *Backup chain broken / corrupted* | Διακοπή, δίσκος | Health check, active full |
-| *CBT reset* | Αλλαγή/ενημέρωση | Φυσιολογικό, ο επόμενος run θα είναι πιο αργός |
+| **Εξαιρέσεις** | Εξαίρεση swap/pagefile και temp δίσκων όπου ταιριάζει |
 
 ---
 
-[⬅️ Προηγούμενο](10-Windows-Server-Backup.md) | [📚 Περιεχόμενα](README.md) | [Επόμενο ➡️](12-rsync.md)
+## 13.13 Συνήθη προβλήματα
+
+| Σύμπτωμα | Πιθανή αιτία | Λύση |
+| --- | --- | --- |
+| *Failed to create snapshot* | Αποτυχία VM snapshot, VMware Tools, lock αρχείου | Έλεγχος VMware Tools, διαγραφή παλιών snapshots, consolidation |
+| *VSS failed* / *Application-aware processing failed* | Σφάλμα VSS writers στο guest | `vssadmin list writers`, επανεκκίνηση υπηρεσιών VSS/SQL, έλεγχος χώρου |
+| *Cannot connect to guest* | Firewall, credentials | Άνοιγμα RPC/SMB, έλεγχος λογαριασμού |
+| *Repository out of space* | Retention / μέγεθος | Αύξηση χώρου, ρύθμιση retention, dedup |
+| *Backup chain broken / corrupted* | Διακοπή, πρόβλημα δίσκου | Health check, active full |
+| *CBT reset* | Αλλαγή ή ενημέρωση | Φυσιολογικό. Το επόμενο run θα είναι πιο αργό |
+
+---
+
+[⬅️ Προηγούμενο](./10-Windows-Server-Backup.md) | [📚 Περιεχόμενα](./README.md)
