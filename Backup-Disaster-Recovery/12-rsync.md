@@ -1,57 +1,64 @@
 # 14. rsync (Linux)
 
-### 14.1 Τι είναι
-Το **rsync** είναι κλασικό εργαλείο συγχρονισμού αρχείων. Αντιγράφει **μόνο τις διαφορές** (delta-transfer), τοπικά ή μέσω SSH. Είναι απλό, αξιόπιστο, και αποτελεί τη βάση πολλών custom backup scripts.
+> **Σύνοψη:** Το rsync είναι εργαλείο **συγχρονισμού** που μεταφέρει μόνο τις διαφορές. Με τις σωστές τεχνικές (`--link-dest`, versioning, κρυπτογραφημένος προορισμός) μπορεί να αποτελέσει τη βάση αξιόπιστου backup. Από μόνο του όμως δεν είναι σύστημα backup.
 
-> ⚠️ **Το rsync είναι εργαλείο συγχρονισμού, όχι πλήρες σύστημα backup.** Από μόνο του δεν κάνει versioning/retention/κρυπτογράφηση. Αν συγχρονίσεις με `--delete` και σβήσεις κατά λάθος κάτι στην πηγή, θα διαγραφεί και από τον προορισμό. Γι' αυτό χρησιμοποιείται με τεχνικές snapshots (`--link-dest`).
+---
 
-### 14.2 Βασική σύνταξη
+## 14.1 Τι είναι
+
+Το **rsync** είναι κλασικό εργαλείο συγχρονισμού αρχείων. Αντιγράφει **μόνο τις διαφορές** (delta-transfer), τοπικά ή μέσω SSH. Είναι απλό, αξιόπιστο και αποτελεί τη βάση πολλών custom backup scripts.
+
+> ⚠️ **Το rsync είναι εργαλείο συγχρονισμού, όχι πλήρες σύστημα backup.** Από μόνο του δεν παρέχει versioning, retention ή κρυπτογράφηση. Αν συγχρονίσετε με `--delete` και διαγραφεί κατά λάθος κάτι στην πηγή, θα διαγραφεί και από τον προορισμό. Γι' αυτό χρησιμοποιείται με τεχνικές snapshots (`--link-dest`).
+
+## 14.2 Βασική σύνταξη
 
 ```bash
 rsync [επιλογές] ΠΗΓΗ ΠΡΟΟΡΙΣΜΟΣ
 ```
 
-### 14.3 Το πιο σημαντικό: η κάθετος στο τέλος (trailing slash)
+## 14.3 Η κάθετος στο τέλος (trailing slash)
 
-```bash
-rsync -av /data/  /backup/    # αντιγράφει το ΠΕΡΙΕΧΟΜΕΝΟ του /data μέσα στο /backup
-rsync -av /data   /backup/    # δημιουργεί /backup/data με όλα μέσα
-```
+Η πιο συχνή αιτία λαθών στο rsync.
 
-### 14.4 Βασικές επιλογές
+| Εντολή | Αποτέλεσμα |
+| --- | --- |
+| `rsync -av /data/ /backup/` | Αντιγράφει το **περιεχόμενο** του `/data` μέσα στο `/backup` |
+| `rsync -av /data /backup/` | Δημιουργεί το `/backup/data` και βάζει τα αρχεία μέσα σε αυτό |
+
+## 14.4 Βασικές επιλογές
 
 | Επιλογή | Σημασία |
-|---|---|
+| --- | --- |
 | `-a` | **Archive mode**: αναδρομικά, διατηρεί δικαιώματα, ιδιοκτήτες, χρόνους, symlinks (ισοδυναμεί με `-rlptgoD`) |
-| `-v` | Verbose (αναλυτικά) |
+| `-v` | Verbose (αναλυτική έξοδος) |
 | `-h` | Ανθρώπινα αναγνώσιμα μεγέθη |
-| `-z` | Συμπίεση κατά τη μεταφορά (χρήσιμο για αργά δίκτυα) |
+| `-z` | Συμπίεση κατά τη μεταφορά (χρήσιμη σε αργά δίκτυα) |
 | `-P` | `--partial --progress` (συνέχιση διακοπτόμενων μεταφορών και πρόοδος) |
-| `-n` / `--dry-run` | **Προσομοίωση** χωρίς αλλαγές (πάντα δοκίμασε πρώτα!) |
-| `--delete` | Διαγράφει από τον προορισμό ό,τι δεν υπάρχει πια στην πηγή (**προσοχή!**) |
+| `-n` / `--dry-run` | **Προσομοίωση** χωρίς αλλαγές. Δοκιμάζετε πάντα πρώτα. |
+| `--delete` | Διαγράφει από τον προορισμό ό,τι δεν υπάρχει πια στην πηγή (**προσοχή**) |
 | `--exclude='*.tmp'` | Εξαίρεση προτύπων |
-| `--exclude-from=file` | Εξαιρέσεις από αρχείο |
+| `--exclude-from=FILE` | Εξαιρέσεις από αρχείο |
 | `--include` | Συμπερίληψη (σε συνδυασμό με exclude) |
 | `-A` | Διατήρηση ACLs |
 | `-X` | Διατήρηση extended attributes |
 | `-H` | Διατήρηση hard links |
 | `--numeric-ids` | Χρήση αριθμητικών UID/GID (σωστό για restore σε άλλο σύστημα) |
 | `--bwlimit=KB/s` | Περιορισμός εύρους ζώνης |
-| `--link-dest=DIR` | Hard-link αμετάβλητων αρχείων σε προηγούμενο backup (snapshots που εξοικονομούν χώρο) |
-| `--backup --backup-dir=DIR` | Κρατά τα παλιά/διαγραμμένα αρχεία σε φάκελο |
-| `--checksum` / `-c` | Σύγκριση με checksum (πιο αργό, πιο ακριβές) |
+| `--link-dest=DIR` | Hard-link των αμετάβλητων αρχείων σε προηγούμενο backup (snapshots που εξοικονομούν χώρο) |
+| `--backup --backup-dir=DIR` | Κρατά τα παλιά/διαγραμμένα αρχεία σε ξεχωριστό φάκελο |
+| `-c` / `--checksum` | Σύγκριση με checksum (πιο αργό, πιο ακριβές) |
 | `--stats` | Στατιστικά στο τέλος |
 | `--log-file=FILE` | Καταγραφή σε αρχείο |
 | `-e "ssh -p 2222 -i key"` | Καθορισμός shell/SSH επιλογών |
-| `--rsync-path="sudo rsync"` | Εκτέλεση rsync ως sudo στον απομακρυσμένο |
+| `--rsync-path="sudo rsync"` | Εκτέλεση του rsync ως sudo στον απομακρυσμένο server |
 
-### 14.5 Παραδείγματα
+## 14.5 Παραδείγματα
 
 ```bash
 # 1. Τοπικό backup, δοκιμή (dry-run)
 rsync -avhn /home/user/Documents/ /mnt/backup/Documents/
 
-# 2. Πραγματικό τρέξιμο με progress
+# 2. Πραγματική εκτέλεση με progress
 rsync -avhP /home/user/Documents/ /mnt/backup/Documents/
 
 # 3. Mirror (ακριβές αντίγραφο) - ΠΡΟΣΟΧΗ με --delete
@@ -66,7 +73,7 @@ rsync -avh --exclude='*.tmp' --exclude='cache/' --exclude='.git/' /srv/app/ /mnt
 # 6. Εξαιρέσεις από αρχείο
 rsync -avh --exclude-from=/etc/rsync-excludes.txt /srv/ /mnt/backup/srv/
 
-# 7. Pull: τράβηγμα από απομακρυσμένο server προς τα εδώ (ασφαλέστερο μοντέλο)
+# 7. Pull: ο backup server τραβά τα δεδομένα από τον απομακρυσμένο (ασφαλέστερο μοντέλο)
 rsync -avz -e ssh backup@web01:/var/www/ /mnt/backup/web01/www/
 
 # 8. Backup ολόκληρου συστήματος (root) με σωστές εξαιρέσεις
@@ -74,15 +81,19 @@ sudo rsync -aAXHv --numeric-ids \
   --exclude={"/dev/*","/proc/*","/sys/*","/tmp/*","/run/*","/mnt/*","/media/*","/lost+found"} \
   / /mnt/backup/rootfs/
 
-# 9. Περιορισμός bandwidth 5 MB/s
+# 9. Περιορισμός bandwidth στα 5 MB/s
 rsync -avh --bwlimit=5000 /srv/data/ backup@10.0.0.50:/backups/data/
 ```
 
-### 14.6 Snapshots με `--link-dest` (πραγματική εξοικονόμηση χώρου)
+> **Σημείωση:** Στο παράδειγμα 7 (pull) τα διαπιστευτήρια για πρόσβαση στην παραγωγή βρίσκονται στον backup server. Αν αυτός παραβιαστεί, μπορεί να διαβάσει τις πηγές, αλλά οι παραγωγικοί servers δεν μπορούν να διαγράψουν τα backups. Για τον λόγο αυτό το pull είναι το προτιμότερο μοντέλο.
 
-Κάθε snapshot φαίνεται ως **πλήρες αντίγραφο**, αλλά τα αμετάβλητα αρχεία είναι **hard links** στο προηγούμενο → καταλαμβάνουν χώρο μόνο οι αλλαγές.
+---
 
-```
+## 14.6 Snapshots με `--link-dest`
+
+Κάθε snapshot φαίνεται ως **πλήρες αντίγραφο**, αλλά τα αμετάβλητα αρχεία είναι **hard links** στο προηγούμενο. Έτσι καταλαμβάνουν χώρο μόνο οι αλλαγές.
+
+```text
 /backup/
 ├── 2026-10-28/   (full)
 ├── 2026-10-29/   (μόνο αλλαγές, τα υπόλοιπα hard links)
@@ -90,7 +101,7 @@ rsync -avh --bwlimit=5000 /srv/data/ backup@10.0.0.50:/backups/data/
 └── latest -> 2026-10-30
 ```
 
-#### Script `/usr/local/bin/rsync-snapshot.sh`
+### Script `/usr/local/bin/rsync-snapshot.sh`
 
 ```bash
 #!/usr/bin/env bash
@@ -120,38 +131,47 @@ if [[ -d "$LATEST" ]]; then
   LINK_OPT=(--link-dest="$LATEST")
 fi
 
+# Το ${LINK_OPT[@]+...} αποφεύγει σφάλμα "unbound variable" σε παλαιότερα bash
 rsync -aAXH --numeric-ids --delete --stats \
   --exclude-from="$EXCLUDES" \
-  "${LINK_OPT[@]}" \
+  ${LINK_OPT[@]+"${LINK_OPT[@]}"} \
   "$SRC" "${DEST}.partial/" >> "$LOG" 2>&1
 
 # Μετονομασία μόνο αν ολοκληρώθηκε επιτυχώς
 mv "${DEST}.partial" "$DEST"
 ln -sfn "$DEST" "$LATEST"
 
-# Retention: διαγραφή snapshots παλαιότερα από KEEP_DAYS
+# Retention: διαγραφή snapshots παλαιότερων από KEEP_DAYS
 find "$DEST_BASE" -maxdepth 1 -type d -name '20??-??-??' -mtime +"$KEEP_DAYS" -exec rm -rf {} +
 
 echo "=== $(date '+%F %T') END OK ===" >> "$LOG"
 ```
 
 ```bash
-sudo chmod +x /usr/local/bin/rsync-snapshot.sh
+sudo chmod 700 /usr/local/bin/rsync-snapshot.sh
 ```
 
-### 14.7 Αυτοματοποίηση με cron
+> **Προϋποθέσεις:** Το αρχείο `/etc/rsync-excludes.txt` πρέπει να υπάρχει (έστω και κενό). Ο προορισμός πρέπει να είναι σύστημα αρχείων που υποστηρίζει hard links (ext4, XFS, ZFS, όχι FAT/exFAT).
+
+---
+
+## 14.7 Αυτοματοποίηση
+
+### cron
 
 ```bash
 sudo crontab -e
 ```
+
 ```cron
 # Κάθε μέρα στις 02:30
 30 2 * * * /usr/local/bin/rsync-snapshot.sh
 ```
 
-Ή με **systemd timer** (προτεινόμενο, έχει καλύτερη καταγραφή):
+### systemd timer (προτεινόμενο, καλύτερη καταγραφή)
 
 `/etc/systemd/system/rsync-snapshot.service`
+
 ```ini
 [Unit]
 Description=rsync snapshot backup
@@ -162,6 +182,7 @@ ExecStart=/usr/local/bin/rsync-snapshot.sh
 ```
 
 `/etc/systemd/system/rsync-snapshot.timer`
+
 ```ini
 [Unit]
 Description=Daily rsync snapshot backup
@@ -173,49 +194,67 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 ```
+
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now rsync-snapshot.timer
 systemctl list-timers | grep rsync
 ```
 
-### 14.8 Ασφαλής αυτοματοποίηση μέσω SSH
+---
 
-1. Δημιουργία κλειδιού **χωρίς** passphrase για το backup (ή με ssh-agent):
+## 14.8 Ασφαλής αυτοματοποίηση μέσω SSH
+
+**1. Δημιουργία κλειδιού αποκλειστικά για το backup:**
+
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/backup_key -C "backup-job"
 ssh-copy-id -i ~/.ssh/backup_key.pub backup@backup-server
 ```
-2. **Περιορισμός** του κλειδιού στον απομακρυσμένο server (`~/.ssh/authorized_keys`):
-```
-command="rsync --server --sender -logDtpre.iLsfxCIvu . /srv/data/",no-pty,no-agent-forwarding,no-port-forwarding,from="10.0.0.10" ssh-ed25519 AAAA... backup-job
-```
-Έτσι το κλειδί μπορεί να τρέξει **μόνο** συγκεκριμένη εντολή rsync, και μόνο από συγκεκριμένη IP. (Για ευκολία μπορείς να χρησιμοποιήσεις τον wrapper `rrsync`.)
 
-### 14.9 Restore με rsync
+> Για πλήρη αυτοματοποίηση το κλειδί συνήθως δημιουργείται **χωρίς passphrase**. Γι' αυτό είναι απαραίτητος ο περιορισμός του (βήμα 2), ώστε η κλοπή του να μην δίνει γενική πρόσβαση.
 
-Το restore είναι απλά αντίστροφος συγχρονισμός:
+**2. Περιορισμός του κλειδιού στον απομακρυσμένο server** (`~/.ssh/authorized_keys`), με χρήση του wrapper `rrsync` που συνοδεύει το rsync:
+
+```text
+command="rrsync -ro /srv/data",restrict,from="10.0.0.10" ssh-ed25519 AAAA... backup-job
+```
+
+| Στοιχείο | Ρόλος |
+| --- | --- |
+| `rrsync -ro /srv/data` | Επιτρέπει rsync **μόνο ανάγνωση** και **μόνο** στο `/srv/data` |
+| `restrict` | Απενεργοποιεί pty, agent forwarding, port forwarding, X11 |
+| `from="10.0.0.10"` | Το κλειδί γίνεται δεκτό μόνο από τη συγκεκριμένη IP |
+
+> Η θέση του `rrsync` (π.χ. `/usr/bin/rrsync`) και οι ακριβείς επιλογές εξαρτώνται από τη διανομή και την έκδοση του rsync. Ελέγξτε με `man rrsync`.
+
+---
+
+## 14.9 Restore με rsync
+
+Το restore είναι απλώς αντίστροφος συγχρονισμός:
+
 ```bash
 # Επαναφορά ενός αρχείου από snapshot
 cp -a /mnt/backup/snapshots/2026-10-29/docs/report.odt /srv/data/docs/
 
-# Επαναφορά ολόκληρου φακέλου (πρώτα dry-run!)
+# Επαναφορά ολόκληρου φακέλου (πρώτα dry-run)
 rsync -avhn /mnt/backup/snapshots/2026-10-29/ /srv/data/
 rsync -avh  /mnt/backup/snapshots/2026-10-29/ /srv/data/
 ```
 
-### 14.10 Περιορισμοί του rsync
+## 14.10 Περιορισμοί του rsync
 
 | Περιορισμός | Λύση |
-|---|---|
+| --- | --- |
 | Όχι κρυπτογράφηση at-rest | Κρυπτογραφημένος δίσκος (LUKS) ή χρήση restic/borg |
-| Όχι deduplication σε επίπεδο block | restic/borg |
+| Όχι deduplication σε επίπεδο block | restic / borg |
 | Όχι ενσωματωμένη επαλήθευση ακεραιότητας | `--checksum`, `sha256sum`, scripts |
 | Όχι ενσωματωμένα alerts | Scripts + mail/monitoring |
-| Με `--delete` μπορεί να σβήσει και τον προορισμό | Χρήση `--link-dest`/`--backup-dir`, versioning |
-| Δεν καταλαβαίνει βάσεις δεδομένων | Πρώτα `mysqldump`/`pg_dump` ή snapshot (LVM/ZFS) και μετά rsync |
+| Με `--delete` μπορεί να σβήσει και τον προορισμό | Χρήση `--link-dest` / `--backup-dir`, versioning |
+| Δεν «καταλαβαίνει» βάσεις δεδομένων | Πρώτα `mysqldump` / `pg_dump` ή snapshot (LVM/ZFS) και μετά rsync |
 
-### 14.11 Backup βάσεων δεδομένων πριν το rsync
+## 14.11 Backup βάσεων δεδομένων πριν το rsync
 
 ```bash
 # MySQL / MariaDB
@@ -224,8 +263,9 @@ mysqldump --single-transaction --routines --triggers --all-databases | gzip > /s
 # PostgreSQL
 sudo -u postgres pg_dumpall | gzip > /srv/dumps/pg-$(date +%F).sql.gz
 ```
-Στη συνέχεια το rsync/restic αντιγράφει τον φάκελο `/srv/dumps`.
+
+Στη συνέχεια το rsync ή το restic αντιγράφει τον φάκελο `/srv/dumps`.
 
 ---
 
-[⬅️ Προηγούμενο](11-Veeam-Backup-Replication.md) | [📚 Περιεχόμενα](README.md) | [Επόμενο ➡️](13-restic.md)
+[⬅️ Προηγούμενο](./11-Veeam-Backup-Replication.md) | [📚 Περιεχόμενα](./README.md) | [Επόμενο ➡️](./13-restic.md)
